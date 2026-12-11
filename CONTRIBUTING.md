@@ -31,7 +31,11 @@ GitHub's private vulnerability reporting on this repository instead.
 
    `make e2e` runs the end-to-end suite against your current kubectl context
    (see [test/e2e/README.md](test/e2e/README.md)). CI runs it on kind for every
-   pull request, so you don't have to run it locally.
+   pull request, so you don't have to run it locally. If you open the repository
+   in the VS Code devcontainer (`.devcontainer/`), all required tools are
+   preinstalled; run `make e2e-setup` to provision a local `kind` cluster for
+   `make e2e`, and `make e2e-deploy` to rebuild and redeploy the controller
+   after changes.
 3. Add or update tests with the change. Behaviour changes need a unit test; a
    new failure mode the check should catch needs an e2e scenario that shows it.
 4. Keep the safety model intact: a restore check must never be able to write to

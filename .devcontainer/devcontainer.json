@@ -1,0 +1,24 @@
+{
+  "name": "cnpg-restore-check",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "context": "..",
+    "target": "devcontainer"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {
+      "moby": false
+    }
+  },
+  "remoteUser": "vscode",
+  "containerEnv": {
+    "CONTROLLER_GEN": "controller-gen"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "golang.go"
+      ]
+    }
+  }
+}

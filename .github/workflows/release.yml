@@ -28,9 +28,9 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository }}:${{ steps.v.outputs.version }}
             ghcr.io/${{ github.repository }}:latest
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with:
-          version: v3.19.0
+          version: v4.3.3
       - name: Package and push the chart
         run: |
           v=${{ steps.v.outputs.version }}
