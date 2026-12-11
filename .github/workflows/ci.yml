@@ -19,22 +19,22 @@ jobs:
           git diff --exit-code
       - run: go vet ./... && go vet -tags e2e ./test/e2e/
       - run: make test
-      - uses: golangci/golangci-lint-action@v8
+      - uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15.0
+          version: v2.16.0
   alerts:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - name: promtool
         run: |
-          docker run --rm -v "$PWD:/w" -w /w --entrypoint sh prom/prometheus:v3.7.3 \
+          docker run --rm -v "$PWD:/w" -w /w --entrypoint sh prom/prometheus:v3.17.0 \
             -c "promtool check rules charts/cnpg-restore-check/files/alerts.yaml && promtool test rules test/alerts/alerts_test.yaml"
   chart:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with:
-          version: v3.19.0
+          version: v4.3.3
       - run: make lint-chart install-yaml
