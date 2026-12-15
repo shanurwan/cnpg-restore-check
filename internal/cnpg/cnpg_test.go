@@ -189,3 +189,41 @@ func recoveryCluster(name, store, primary string) *unstructured.Unstructured {
 	}
 	return u
 }
+
+func TestBootstrapFailure(t *testing.T) {
+	failed := corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Reason: "Error"}}
+	ok := corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 0, Reason: "Completed"}}
+	backoff := corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}
+	running := corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
+	pod := func(container string, restarts int32, state, last corev1.ContainerState) corev1.Pod {
+		return corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Name: "rc-1"},
+			Status: corev1.PodStatus{InitContainerStatuses: []corev1.ContainerStatus{{
+				Name: container, RestartCount: restarts, State: state, LastTerminationState: last,
+			}}},
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		pod    corev1.Pod
+		want   bool
+		detail string
+	}{
+		{"waiting after the last allowed retry", pod(BootstrapContainer, 6, backoff, failed), true, "exit code 1, Error"},
+		{"terminated after the last allowed retry", pod(BootstrapContainer, 6, failed, corev1.ContainerState{}), true, "exit code 1, Error"},
+		{"retries left", pod(BootstrapContainer, 5, backoff, failed), false, ""},
+		{"an attempt is running", pod(BootstrapContainer, 6, running, failed), false, ""},
+		{"succeeded after retries", pod(BootstrapContainer, 6, ok, failed), false, ""},
+		{"another init container", pod("bootstrap-controller", 6, backoff, failed), false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name, restarts, detail, found := BootstrapFailure([]corev1.Pod{tc.pod}, 6)
+			if found != tc.want {
+				t.Fatalf("found = %v, want %v", found, tc.want)
+			}
+			if found && (name != "rc-1" || restarts != 6 || detail != tc.detail) {
+				t.Fatalf("got %q, %d, %q", name, restarts, detail)
+			}
+		})
+	}
+}

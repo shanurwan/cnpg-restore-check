@@ -37,6 +37,12 @@ const (
 	conditionLastRun    = "LastRunSucceeded"
 )
 
+// recoveryRetries is how many times a failing bootstrap is retried before the
+// run fails. Before 1.31, CloudNativePG recovered in a Job with the default
+// backoffLimit of 6; 1.31 bootstraps in an init container that kubelet
+// retries forever, so the same budget is applied here.
+const recoveryRetries int32 = 6
+
 var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
 
 // Reconciler reconciles RestoreCheck objects.
@@ -63,6 +69,7 @@ type Reconciler struct {
 // +kubebuilder:rbac:groups=postgresql.cnpg.io,resources=clusters,verbs=get;list;watch;create;delete
 // +kubebuilder:rbac:groups=barmancloud.cnpg.io,resources=objectstores,verbs=get
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=list
+// +kubebuilder:rbac:groups="",resources=pods,verbs=list
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 
@@ -357,7 +364,7 @@ func (r *Reconciler) progress(ctx context.Context, rc *v1alpha1.RestoreCheck) (c
 			}
 			return ctrl.Result{RequeueAfter: time.Millisecond}, nil
 		}
-		if msg, err := r.failedRecoveryJob(ctx, rc.Namespace, run.ClusterName); err != nil {
+		if msg, err := r.failedRecovery(ctx, rc.Namespace, run.ClusterName); err != nil {
 			return ctrl.Result{}, err
 		} else if msg != "" {
 			return fail(v1alpha1.ReasonRecoveryFailed, msg)
@@ -422,10 +429,13 @@ func (r *Reconciler) summary(rc *v1alpha1.RestoreCheck, now time.Time) v1alpha1.
 	return s
 }
 
-// failedRecoveryJob returns a message if the cluster's recovery job failed.
-func (r *Reconciler) failedRecoveryJob(ctx context.Context, namespace, cluster string) (string, error) {
+// failedRecovery returns a message if the cluster's recovery has failed for
+// good: the recovery Job failed (CloudNativePG before 1.31), or the instance's
+// bootstrap init container failed recoveryRetries times (1.31 and later).
+func (r *Reconciler) failedRecovery(ctx context.Context, namespace, cluster string) (string, error) {
+	inCluster := []client.ListOption{client.InNamespace(namespace), client.MatchingLabels{"cnpg.io/cluster": cluster}}
 	var jobs batchv1.JobList
-	if err := r.APIReader.List(ctx, &jobs, client.InNamespace(namespace), client.MatchingLabels{"cnpg.io/cluster": cluster}); err != nil {
+	if err := r.APIReader.List(ctx, &jobs, inCluster...); err != nil {
 		return "", err
 	}
 	for _, j := range jobs.Items {
@@ -435,6 +445,14 @@ func (r *Reconciler) failedRecoveryJob(ctx context.Context, namespace, cluster s
 					j.Name, c.Reason, c.Message, namespace, j.Name), nil
 			}
 		}
+	}
+	var pods corev1.PodList
+	if err := r.APIReader.List(ctx, &pods, inCluster...); err != nil {
+		return "", err
+	}
+	if pod, restarts, detail, ok := cnpg.BootstrapFailure(pods.Items, recoveryRetries); ok {
+		return fmt.Sprintf("bootstrap of pod %s failed after %d retries (%s); inspect it with: kubectl logs -n %s pod/%s -c %s --previous",
+			pod, restarts, detail, namespace, pod, cnpg.BootstrapContainer), nil
 	}
 	return "", nil
 }
