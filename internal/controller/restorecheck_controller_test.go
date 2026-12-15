@@ -321,6 +321,49 @@ func TestRecoveryJobFailure(t *testing.T) {
 	}
 }
 
+// bootstrapPod is an instance Pod as CloudNativePG 1.31 creates it, whose
+// bootstrap init container has been restarted the given number of times.
+func bootstrapPod(cluster string, restarts int32, state corev1.ContainerState) *corev1.Pod {
+	return &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: cluster + "-1", Namespace: ns,
+			Labels: map[string]string{"cnpg.io/cluster": cluster}},
+		Status: corev1.PodStatus{InitContainerStatuses: []corev1.ContainerStatus{{
+			Name: cnpg.BootstrapContainer, RestartCount: restarts, State: state,
+			LastTerminationState: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Reason: "Error"}},
+		}}},
+	}
+}
+
+func TestRecoveryBootstrapFailure(t *testing.T) {
+	e := newEnv(t, objectStore("readonly"), restoreCheck())
+	name := e.startRun()
+	backoff := corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}
+	if err := e.c.Create(context.Background(), bootstrapPod(name, recoveryRetries-1, backoff)); err != nil {
+		t.Fatal(err)
+	}
+	e.reconcile()
+	if st := e.get().Status; st.CurrentRun == nil || st.LastRun != nil {
+		t.Fatalf("a bootstrap that can still be retried must not fail the run, got %+v", st.LastRun)
+	}
+
+	if err := e.c.Delete(context.Background(), bootstrapPod(name, 0, backoff)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.c.Create(context.Background(), bootstrapPod(name, recoveryRetries, backoff)); err != nil {
+		t.Fatal(err)
+	}
+	e.reconcile()
+	lr := e.get().Status.LastRun
+	if lr == nil || lr.Reason != v1alpha1.ReasonRecoveryFailed ||
+		!strings.Contains(lr.Message, "pod/"+name+"-1 -c bootstrap-instance --previous") ||
+		!strings.Contains(lr.Message, "exit code 1") {
+		t.Fatalf("got %+v", lr)
+	}
+	if _, ok := e.cluster(name); ok {
+		t.Error("cluster must be deleted when keepFailedClusters is false")
+	}
+}
+
 func TestTimeout(t *testing.T) {
 	e := newEnv(t, objectStore("readonly"), restoreCheck(func(rc *v1alpha1.RestoreCheck) {
 		rc.Spec.Timeout = &metav1.Duration{Duration: 30 * time.Minute}

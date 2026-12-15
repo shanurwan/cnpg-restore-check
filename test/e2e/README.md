@@ -25,4 +25,4 @@ CRC_E2E_KEEP=1 make e2e
 | quiet database, standby backup (plugin-barman-cloud#652) | the backup ends inside a WAL segment the idle primary has not archived; the restore misses a 3m recovery objective, then passes after `pg_switch_wal()` |
 | unknown server name | `RecoveryFailed` |
 
-A full run takes about 25 minutes, most of it the two scenarios that wait for CloudNativePG's recovery job to retry.
+A full run takes about 25 minutes, most of it the two scenarios that wait for CloudNativePG to retry a failing recovery (a Job before 1.31, the bootstrap init container from 1.31). CI runs the suite against each supported CloudNativePG minor release; locally, pick one with `make e2e-setup CNPG_VERSION=1.31.0`.

@@ -8,6 +8,13 @@ permissions:
   contents: read
 jobs:
   e2e:
+    name: e2e (CloudNativePG ${{ matrix.cnpg }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Supported CloudNativePG minor releases:
+        # https://cloudnative-pg.io/docs/devel/supported_releases/
+        cnpg: ["1.30.3", "1.31.0"]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -22,7 +29,7 @@ jobs:
         with:
           cluster_name: e2e
       - name: Install cert-manager, CloudNativePG and plugin-barman-cloud
-        run: make e2e-deps
+        run: make e2e-deps CNPG_VERSION=${{ matrix.cnpg }}
       - name: Build and install the controller
         run: make e2e-deploy
       - run: make e2e

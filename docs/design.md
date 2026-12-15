@@ -56,7 +56,7 @@ A controller watches `RestoreCheck` objects. Each run:
    optionally heap pages and heap-to-index consistency), SQL assertions, and a
    freshness query that returns the newest timestamp in the data.
 4. **Evaluates**: a run fails on a failed check, a missed objective, a failed
-   recovery job, or the timeout.
+   recovery (job or bootstrap init container), or the timeout.
 5. **Records and cleans up**: writes the result to `status.lastRun` and
    `status.history`, emits an Event, updates metrics, and deletes the cluster
    (kept on failure if `keepFailedClusters` is set, until the next run).
@@ -113,7 +113,7 @@ The main risk of a restore test is writing into the backups it is testing.
 - **The source cluster is never touched.** The controller does not read or
   modify the source Cluster; it only needs the bucket.
 - **Least privilege.** The controller can create and delete only CloudNativePG
-  Clusters, and read only Secrets, Jobs and ObjectStores, without caching
+  Clusters, and read only Secrets, Jobs, Pods and ObjectStores, without caching
   Secrets. `--watch-namespaces` limits it to chosen namespaces.
 - **Bounded cost.** One instance per run, a run timeout (default 2h),
   `--max-concurrent-runs` across all checks (default 1), and deletion of the
@@ -134,7 +134,8 @@ The main risk of a restore test is writing into the backups it is testing.
 | --- | --- |
 | Controller restarts mid-run | State is in `status.currentRun`; the run continues. Gauges are rebuilt from status on the first reconcile. |
 | Temporary Cluster deleted by someone | Run fails with `ClusterLost`. |
-| Recovery job fails | Detected from the Job's `Failed` condition; run fails with `RecoveryFailed` and the command to read the job's logs. |
+| Recovery job fails (CloudNativePG before 1.31) | Detected from the Job's `Failed` condition; run fails with `RecoveryFailed` and the command to read the job's logs. |
+| Bootstrap init container keeps failing (1.31 and later) | Kubelet retries it forever, so after 6 retries (the old Job's default backoff limit) the run fails with `RecoveryFailed` and the command to read the container's logs. |
 | Recovery hangs (missing WAL that blocks consistency, image pull) | Run fails with `Timeout` and the cluster phase. |
 | Several runs due at once | Started one by one up to `--max-concurrent-runs`; others wait. |
 | A real recovery from the same ObjectStore is running | The run waits with `RunDeferred` (`SourceRecovering`), retrying every minute. |

@@ -28,10 +28,13 @@ because the failure stays hidden until someone needs the backup.
 
 **Triage by `status.lastRun.reason`:**
 
-- `RecoveryFailed`: the CloudNativePG recovery job failed. Read its logs (the
-  message contains the exact command):
+- `RecoveryFailed`: the CloudNativePG recovery failed: the recovery job
+  (before CloudNativePG 1.31) or, from 1.31, the instance's `bootstrap-instance`
+  init container after 6 retries. Read its logs (the message contains the exact
+  command):
   ```sh
-  kubectl logs -n <namespace> job/<cluster>-1-full-recovery
+  kubectl logs -n <namespace> job/<cluster>-1-full-recovery                        # before 1.31
+  kubectl logs -n <namespace> pod/<cluster>-1 -c bootstrap-instance --previous     # 1.31 and later
   ```
   Common causes:
   - wrong `serverName`, or no base backup under it;

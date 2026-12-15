@@ -5,6 +5,7 @@ package cnpg
 import (
 	"fmt"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -158,6 +159,39 @@ func IsReady(u *unstructured.Unstructured) bool {
 		}
 	}
 	return false
+}
+
+// BootstrapContainer is the init container that bootstraps an instance Pod
+// (initdb, recovery, pg_basebackup) since CloudNativePG 1.31, which no longer
+// runs a separate Job for it.
+const BootstrapContainer = "bootstrap-instance"
+
+// BootstrapFailure finds a Pod whose bootstrap init container has been
+// restarted at least retries times without succeeding and is not running an
+// attempt now. Kubelet retries a failing init container forever, so the
+// caller chooses how many retries make the failure final. detail describes
+// the last failed attempt.
+func BootstrapFailure(pods []corev1.Pod, retries int32) (pod string, restarts int32, detail string, found bool) {
+	for _, p := range pods {
+		for _, cs := range p.Status.InitContainerStatuses {
+			if cs.Name != BootstrapContainer || cs.RestartCount < retries || cs.State.Running != nil {
+				continue
+			}
+			last := cs.State.Terminated
+			if last == nil {
+				last = cs.LastTerminationState.Terminated
+			}
+			if last == nil || last.ExitCode == 0 {
+				continue
+			}
+			detail = fmt.Sprintf("exit code %d", last.ExitCode)
+			if last.Reason != "" {
+				detail += ", " + last.Reason
+			}
+			return p.Name, cs.RestartCount, detail, true
+		}
+	}
+	return "", 0, "", false
 }
 
 // Phase returns status.phase and status.phaseReason.
