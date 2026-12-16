@@ -19,6 +19,7 @@ CRC_E2E_KEEP=1 make e2e
 
 | Test | Asserts |
 | --- | --- |
+| rejects invalid imageName and imageCatalogRef configurations | API server rejects mutually exclusive `imageName` + `imageCatalogRef` (CEL) and invalid or missing `imageCatalogRef` fields (OpenAPI) |
 | refuses the object store the source archives to | `InvalidSpec` naming the source cluster; no cluster created |
 | healthy backup passes | `Succeeded`; amcheck on every database, assertion and freshness pass; recovery time and data age measured; temporary cluster deleted; `last_run_success` exported |
 | missing WAL segment | one archived segment deleted from the bucket; the restore reaches Ready, but the run fails with `ObjectiveMissed` and a data age of about an hour |

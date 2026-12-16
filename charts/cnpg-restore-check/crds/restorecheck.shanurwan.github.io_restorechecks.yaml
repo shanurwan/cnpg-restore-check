@@ -129,10 +129,45 @@ spec:
                 description: Cluster configures the temporary cluster the backup is
                   restored into.
                 properties:
+                  imageCatalogRef:
+                    description: |-
+                      ImageCatalogRef selects a PostgreSQL major version from an ImageCatalog
+                      or ClusterImageCatalog. The temporary cluster is created in the
+                      RestoreCheck's namespace, so a namespaced ImageCatalog must be in the
+                      same namespace. Mutually exclusive with imageName.
+                    properties:
+                      apiGroup:
+                        description: APIGroup is the API group of the catalog resource
+                          (postgresql.cnpg.io).
+                        enum:
+                        - postgresql.cnpg.io
+                        type: string
+                      kind:
+                        description: Kind is the catalog kind (ImageCatalog or ClusterImageCatalog).
+                        enum:
+                        - ImageCatalog
+                        - ClusterImageCatalog
+                        type: string
+                      major:
+                        description: Major is the PostgreSQL major version to select
+                          from the catalog.
+                        minimum: 1
+                        type: integer
+                      name:
+                        description: Name is the name of the ImageCatalog or ClusterImageCatalog.
+                        minLength: 1
+                        type: string
+                    required:
+                    - apiGroup
+                    - kind
+                    - major
+                    - name
+                    type: object
                   imageName:
                     description: |-
                       ImageName is the PostgreSQL image. It must be the same major version
-                      as the source. The operator default is used if empty.
+                      as the source. Mutually exclusive with imageCatalogRef; the operator
+                      default is used if neither is set.
                     type: string
                   nodeSelector:
                     additionalProperties:
@@ -226,6 +261,10 @@ spec:
                     description: StorageSize is the PVC size of the restored instance.
                     type: string
                 type: object
+                x-kubernetes-validations:
+                - message: imageName and imageCatalogRef are mutually exclusive
+                  rule: '!(has(self.imageCatalogRef) && has(self.imageName) && size(self.imageName)
+                    > 0)'
               historyLimit:
                 default: 10
                 description: HistoryLimit is the number of past runs kept in status.history.

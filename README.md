@@ -199,7 +199,7 @@ Alerts (`prometheusRule.enabled=true`), each with a [runbook](docs/runbooks.md):
 | `schedule` | none | cron (UTC). A new check runs once right away, then on schedule. Without a schedule, it runs once. |
 | `source.objectStoreName`, `source.serverName` | required | where the backup is |
 | `target` | latest | `backupID`, `targetTime` or `targetImmediate` |
-| `cluster` | 1 instance, 10Gi | `imageName`, `storageSize`, `storageClass`, `resources`, `parameters`, `nodeSelector` |
+| `cluster` | 1 instance, 10Gi | `imageName`, `imageCatalogRef`, `storageSize`, `storageClass`, `resources`, `parameters`, `nodeSelector` |
 | `checks` | connect only | `amcheck`, `sql`, `freshness` |
 | `objectives` | none | `recoveryTime`, `dataAge`, `successAge` |
 | `timeout` | 2h | maximum time for a run |
