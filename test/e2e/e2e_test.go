@@ -165,6 +165,10 @@ func TestRestoreChecks(t *testing.T) {
 		_, _ = kubectl(t, "", "delete", "namespace", ns, "--wait=false")
 	})
 
+	t.Run("rejects invalid imageName and imageCatalogRef configurations", func(t *testing.T) {
+		rejectsInvalidClusterImageSpecs(t)
+	})
+
 	setupS3(t)
 	setupSource(t)
 
@@ -333,6 +337,168 @@ spec:
     storageSize: 1Gi
 %s
 `, name, store, server, extra)
+}
+
+func rejectsInvalidClusterImageSpecs(t *testing.T) {
+	cases := []struct {
+		name    string
+		cluster map[string]any
+		wantErr string
+	}{
+		{
+			name: "both-image-name-and-catalog",
+			cluster: map[string]any{
+				"imageName": "ghcr.io/cloudnative-pg/postgresql:18",
+				"imageCatalogRef": map[string]any{
+					"apiGroup": "postgresql.cnpg.io",
+					"kind":     "ClusterImageCatalog",
+					"name":     "postgresql-global",
+					"major":    18,
+				},
+			},
+			wantErr: "imageName and imageCatalogRef are mutually exclusive",
+		},
+		{
+			name: "empty-api-group",
+			cluster: map[string]any{
+				"imageCatalogRef": map[string]any{
+					"apiGroup": "",
+					"kind":     "ClusterImageCatalog",
+					"name":     "postgresql-global",
+					"major":    18,
+				},
+			},
+			wantErr: "apiGroup",
+		},
+		{
+			name: "wrong-api-group",
+			cluster: map[string]any{
+				"imageCatalogRef": map[string]any{
+					"apiGroup": "example.io",
+					"kind":     "ClusterImageCatalog",
+					"name":     "postgresql-global",
+					"major":    18,
+				},
+			},
+			wantErr: "apiGroup",
+		},
+		{
+			name: "missing-api-group",
+			cluster: map[string]any{
+				"imageCatalogRef": map[string]any{
+					"kind":  "ClusterImageCatalog",
+					"name":  "postgresql-global",
+					"major": 18,
+				},
+			},
+			wantErr: "apiGroup",
+		},
+		{
+			name: "wrong-kind",
+			cluster: map[string]any{
+				"imageCatalogRef": map[string]any{
+					"apiGroup": "postgresql.cnpg.io",
+					"kind":     "ConfigMap",
+					"name":     "postgresql-global",
+					"major":    18,
+				},
+			},
+			wantErr: "kind",
+		},
+		{
+			name: "missing-kind",
+			cluster: map[string]any{
+				"imageCatalogRef": map[string]any{
+					"apiGroup": "postgresql.cnpg.io",
+					"name":     "postgresql-global",
+					"major":    18,
+				},
+			},
+			wantErr: "kind",
+		},
+		{
+			name: "empty-name",
+			cluster: map[string]any{
+				"imageCatalogRef": map[string]any{
+					"apiGroup": "postgresql.cnpg.io",
+					"kind":     "ImageCatalog",
+					"name":     "",
+					"major":    18,
+				},
+			},
+			wantErr: "name",
+		},
+		{
+			name: "missing-name",
+			cluster: map[string]any{
+				"imageCatalogRef": map[string]any{
+					"apiGroup": "postgresql.cnpg.io",
+					"kind":     "ImageCatalog",
+					"major":    18,
+				},
+			},
+			wantErr: "name",
+		},
+		{
+			name: "zero-major",
+			cluster: map[string]any{
+				"imageCatalogRef": map[string]any{
+					"apiGroup": "postgresql.cnpg.io",
+					"kind":     "ClusterImageCatalog",
+					"name":     "postgresql-global",
+					"major":    0,
+				},
+			},
+			wantErr: "major",
+		},
+		{
+			name: "negative-major",
+			cluster: map[string]any{
+				"imageCatalogRef": map[string]any{
+					"apiGroup": "postgresql.cnpg.io",
+					"kind":     "ClusterImageCatalog",
+					"name":     "postgresql-global",
+					"major":    -1,
+				},
+			},
+			wantErr: "major",
+		},
+		{
+			name: "missing-major",
+			cluster: map[string]any{
+				"imageCatalogRef": map[string]any{
+					"apiGroup": "postgresql.cnpg.io",
+					"kind":     "ClusterImageCatalog",
+					"name":     "postgresql-global",
+				},
+			},
+			wantErr: "major",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			manifest := mustJSON(map[string]any{
+				"apiVersion": "restorecheck.shanurwan.github.io/v1alpha1",
+				"kind":       "RestoreCheck",
+				"metadata":   map[string]any{"name": "invalid-" + tc.name},
+				"spec": map[string]any{
+					"source": map[string]any{
+						"objectStoreName": "ro-store",
+						"serverName":      "src",
+					},
+					"cluster": tc.cluster,
+				},
+			})
+			_, err := kubectl(t, manifest, "apply", "-n", ns, "-f", "-")
+			if err == nil {
+				t.Fatalf("expected API server rejection for %s, but apply succeeded", tc.name)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %q, want substring %q", err.Error(), tc.wantErr)
+			}
+		})
+	}
 }
 
 var backupIDPattern = regexp.MustCompile(`^\d{8}T\d{6}$`)

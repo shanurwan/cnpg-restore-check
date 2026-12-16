@@ -95,6 +95,14 @@ func BuildCluster(rc *v1alpha1.RestoreCheck, name string) (*unstructured.Unstruc
 	if t.ImageName != "" {
 		spec["imageName"] = t.ImageName
 	}
+	if ref := t.ImageCatalogRef; ref != nil {
+		spec["imageCatalogRef"] = map[string]any{
+			"apiGroup": ref.APIGroup,
+			"kind":     ref.Kind,
+			"name":     ref.Name,
+			"major":    int64(ref.Major),
+		}
+	}
 	if len(t.Parameters) > 0 {
 		params := map[string]any{}
 		for k, v := range t.Parameters {

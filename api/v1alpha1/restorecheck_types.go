@@ -96,12 +96,41 @@ type TargetSpec struct {
 	TargetImmediate bool `json:"targetImmediate,omitempty"`
 }
 
+// ImageCatalogRef references a PostgreSQL major version in a CloudNativePG
+// ImageCatalog or ClusterImageCatalog.
+type ImageCatalogRef struct {
+	// APIGroup is the API group of the catalog resource (postgresql.cnpg.io).
+	// +kubebuilder:validation:Enum=postgresql.cnpg.io
+	APIGroup string `json:"apiGroup"`
+
+	// Kind is the catalog kind (ImageCatalog or ClusterImageCatalog).
+	// +kubebuilder:validation:Enum=ImageCatalog;ClusterImageCatalog
+	Kind string `json:"kind"`
+
+	// Name is the name of the ImageCatalog or ClusterImageCatalog.
+	// +kubebuilder:validation:MinLength=1
+	Name string `json:"name"`
+
+	// Major is the PostgreSQL major version to select from the catalog.
+	// +kubebuilder:validation:Minimum=1
+	Major int `json:"major"`
+}
+
 // ClusterTemplate configures the temporary CloudNativePG cluster.
+// +kubebuilder:validation:XValidation:rule="!(has(self.imageCatalogRef) && has(self.imageName) && size(self.imageName) > 0)",message="imageName and imageCatalogRef are mutually exclusive"
 type ClusterTemplate struct {
 	// ImageName is the PostgreSQL image. It must be the same major version
-	// as the source. The operator default is used if empty.
+	// as the source. Mutually exclusive with imageCatalogRef; the operator
+	// default is used if neither is set.
 	// +optional
 	ImageName string `json:"imageName,omitempty"`
+
+	// ImageCatalogRef selects a PostgreSQL major version from an ImageCatalog
+	// or ClusterImageCatalog. The temporary cluster is created in the
+	// RestoreCheck's namespace, so a namespaced ImageCatalog must be in the
+	// same namespace. Mutually exclusive with imageName.
+	// +optional
+	ImageCatalogRef *ImageCatalogRef `json:"imageCatalogRef,omitempty"`
 
 	// StorageSize is the PVC size of the restored instance.
 	// +kubebuilder:default="10Gi"

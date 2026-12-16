@@ -687,3 +687,33 @@ func TestDeferredConditionClearedWhenNoLongerDue(t *testing.T) {
 		t.Fatalf("a suspended check is not waiting: %+v", c)
 	}
 }
+
+func TestImageCatalogRefPassedToCluster(t *testing.T) {
+	group := cnpg.ClusterGVK.Group
+	e := newEnv(t, objectStore("readonly"), restoreCheck(func(rc *v1alpha1.RestoreCheck) {
+		rc.Spec.Cluster.ImageCatalogRef = &v1alpha1.ImageCatalogRef{
+			APIGroup: group,
+			Kind:     "ClusterImageCatalog",
+			Name:     "postgresql-global",
+			Major:    18,
+		}
+	}))
+	name := e.startRun()
+	cl, ok := e.cluster(name)
+	if !ok {
+		t.Fatalf("cluster %s missing", name)
+	}
+	if _, found, _ := unstructured.NestedFieldNoCopy(cl.Object, "spec", "imageName"); found {
+		t.Error("spec.imageName must not be set")
+	}
+	gotGroup, _, _ := unstructured.NestedString(cl.Object, "spec", "imageCatalogRef", "apiGroup")
+	gotKind, _, _ := unstructured.NestedString(cl.Object, "spec", "imageCatalogRef", "kind")
+	gotName, _, _ := unstructured.NestedString(cl.Object, "spec", "imageCatalogRef", "name")
+	gotMajor, found, err := unstructured.NestedInt64(cl.Object, "spec", "imageCatalogRef", "major")
+	if err != nil || !found {
+		t.Fatalf("spec.imageCatalogRef.major missing or invalid: found=%v err=%v", found, err)
+	}
+	if gotGroup != group || gotKind != "ClusterImageCatalog" || gotName != "postgresql-global" || gotMajor != 18 {
+		t.Fatalf("got imageCatalogRef = (%q, %q, %q, %d)", gotGroup, gotKind, gotName, gotMajor)
+	}
+}
